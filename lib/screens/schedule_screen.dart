@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../models/schedule.dart';
+import '../models/schedule_course.dart';
 import '../services/net.dart';
 import '../services/schedule_cache.dart';
 import '../services/schedule_parser.dart';
@@ -22,14 +23,6 @@ class ScheduleScreen extends StatefulWidget {
 }
 
 class _ScheduleScreenState extends State<ScheduleScreen> {
-  static const List<String> _courses = [
-    '1 курс',
-    '2 курс',
-    '3 курс',
-    '4 курс',
-    '5 курс + магистры',
-  ];
-
   // Геометрия таблицы.
   static const double _dayColWidth = 25;
   static const double _timeColWidth = 50;
@@ -47,7 +40,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   int _scheduleTab = 0;
 
   String _selectedFaculty = 'УИТС';
-  String _selectedCourse = '1 курс';
+  String _selectedCourse = ScheduleCourse.first;
 
   /// Выбранная группа для показа; null — все группы курса.
   String? _selectedGroup;
@@ -83,19 +76,29 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     _restoreAndLoad();
   }
 
-  /// Поднимает сохранённые курс и группу, затем грузит расписание.
+  /// Поднимает сохранённые факультет, курс и группу, затем грузит расписание.
   Future<void> _restoreAndLoad() async {
     try {
       final prefs = const SchedulePreferences();
+      final savedFaculty = await prefs.loadFaculty();
       final course = await prefs.loadCourse();
       final group = await prefs.loadGroup();
       if (!mounted) return;
+      final hasKnownFaculty =
+          savedFaculty != null &&
+          ScheduleSources.faculties.contains(savedFaculty);
       setState(() {
-        if (course != null && _courses.contains(course)) {
-          _selectedCourse = course;
+        if (hasKnownFaculty) {
+          _selectedFaculty = savedFaculty;
         }
-        // Группа применится в _applySchedule, если она есть на этом листе.
-        _selectedGroup = group;
+        final normalizedCourse = ScheduleCourse.normalize(course);
+        if (normalizedCourse != null) {
+          _selectedCourse = normalizedCourse;
+        }
+        // Если сохранён неизвестный факультет, не подставляем его группу
+        // к значению по умолчанию. Старый формат без факультета оставляем
+        // совместимым: группа применится, только если есть на листе.
+        _selectedGroup = savedFaculty == null || hasKnownFaculty ? group : null;
       });
     } catch (_) {
       // Настройки недоступны — просто открываем значения по умолчанию.
@@ -106,6 +109,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   Future<void> _saveStudentsPreferences() async {
     try {
       await const SchedulePreferences().saveStudents(
+        faculty: _selectedFaculty,
         course: _selectedCourse,
         group: _selectedGroup,
       );
@@ -480,7 +484,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       endDrawer: _scheduleTab == 0
           ? CourseDrawer(
               selectedCourse: _selectedCourse,
-              courses: _courses,
+              courses: ScheduleCourse.labels,
               groups: _groupNames,
               groupsLoading: _loadingCatalog,
               groupCourses: _groupCatalog,

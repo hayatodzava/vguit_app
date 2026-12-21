@@ -16,12 +16,19 @@ class NotificationStore {
   static const String _snapshotPrefix = 'notify_snapshot_';
   static const String _lastRunKey = 'notify_last_run';
 
-  Future<SharedPreferences> get _prefs => SharedPreferences.getInstance();
+  /// Настройки и снимки пишутся и из UI, и из фонового изолята. Legacy-API
+  /// кэширует значения внутри изолята, поэтому перед каждым чтением
+  /// перечитываем их с диска.
+  Future<SharedPreferences> _prefs({bool refresh = false}) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (refresh) await prefs.reload();
+    return prefs;
+  }
 
   // ─── Настройки ───
 
   Future<ScheduleNotificationSettings> loadSettings() async {
-    final prefs = await _prefs;
+    final prefs = await _prefs(refresh: true);
     final raw = prefs.getString(_settingsKey);
     if (raw == null || raw.isEmpty) return const ScheduleNotificationSettings();
     try {
@@ -39,7 +46,7 @@ class NotificationStore {
   }
 
   Future<void> saveSettings(ScheduleNotificationSettings settings) async {
-    final prefs = await _prefs;
+    final prefs = await _prefs();
     await prefs.setString(_settingsKey, jsonEncode(settings.toJson()));
   }
 
@@ -49,30 +56,30 @@ class NotificationStore {
       '$_snapshotPrefix${faculty}_$group';
 
   Future<String?> readSnapshot(String faculty, String group) async {
-    final prefs = await _prefs;
+    final prefs = await _prefs(refresh: true);
     return prefs.getString(_snapshotKey(faculty, group));
   }
 
   Future<void> writeSnapshot(String faculty, String group, String json) async {
-    final prefs = await _prefs;
+    final prefs = await _prefs();
     await prefs.setString(_snapshotKey(faculty, group), json);
   }
 
   Future<void> removeSnapshot(String faculty, String group) async {
-    final prefs = await _prefs;
+    final prefs = await _prefs();
     await prefs.remove(_snapshotKey(faculty, group));
   }
 
   // ─── Служебное ───
 
   Future<DateTime?> lastRun() async {
-    final prefs = await _prefs;
+    final prefs = await _prefs(refresh: true);
     final raw = prefs.getString(_lastRunKey);
     return raw == null ? null : DateTime.tryParse(raw);
   }
 
   Future<void> markRun(DateTime at) async {
-    final prefs = await _prefs;
+    final prefs = await _prefs();
     await prefs.setString(_lastRunKey, at.toIso8601String());
   }
 }

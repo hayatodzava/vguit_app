@@ -62,15 +62,22 @@ class CacheStore {
 
   String _key(String name) => '${section.prefix}$name';
 
-  Future<SharedPreferences> get _prefs => SharedPreferences.getInstance();
+  /// Legacy-API держит значения в кэше конкретного изолята. Фоновая проверка
+  /// и UI читают один и тот же кэш из разных изолятов, поэтому перед чтением
+  /// синхронизируем его с диском.
+  Future<SharedPreferences> _prefs({bool refresh = false}) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (refresh) await prefs.reload();
+    return prefs;
+  }
 
   Future<void> writeString(String name, String value) async {
-    final prefs = await _prefs;
+    final prefs = await _prefs();
     await prefs.setString(_key(name), value);
   }
 
   Future<String?> readString(String name) async {
-    final prefs = await _prefs;
+    final prefs = await _prefs(refresh: true);
     return prefs.getString(_key(name));
   }
 
@@ -116,14 +123,14 @@ class CacheStore {
   }
 
   Future<void> remove(String name) async {
-    final prefs = await _prefs;
+    final prefs = await _prefs();
     await prefs.remove(_key(name));
     await prefs.remove(_key('$name::at'));
   }
 
   /// Вес раздела в байтах.
   Future<int> sizeBytes() async {
-    final prefs = await _prefs;
+    final prefs = await _prefs(refresh: true);
     var total = 0;
     for (final key in prefs.getKeys()) {
       if (!_matches(key)) continue;
@@ -139,7 +146,7 @@ class CacheStore {
 
   /// Удаляет все ключи раздела, включая ключи старого формата.
   Future<void> clear() async {
-    final prefs = await _prefs;
+    final prefs = await _prefs(refresh: true);
     final keys = prefs.getKeys().where(_matches).toList(growable: false);
     for (final key in keys) {
       await prefs.remove(key);

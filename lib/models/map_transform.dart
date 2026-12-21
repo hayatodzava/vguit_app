@@ -89,6 +89,58 @@ class MapTransform {
         .anchor(mapPoint: toMap(screenCenter), screenPoint: screenCenter);
   }
 
+  /// Ограничивает сдвиг так, чтобы план нельзя было утащить за экран.
+  ///
+  /// Для каждого измерения: если план больше вьюпорта, его края можно
+  /// довести ровно до края экрана; если меньше — план остаётся по центру.
+  /// Учитываются масштаб и поворот, поэтому крайние аудитории достижимы
+  /// при любом приближении.
+  MapTransform clampOffset() {
+    if (viewportSize.isEmpty) return this;
+    var minX = double.infinity;
+    var maxX = -double.infinity;
+    var minY = double.infinity;
+    var maxY = -double.infinity;
+    for (final corner in <Offset>[
+      Offset.zero,
+      Offset(imageSize.width, 0),
+      Offset(imageSize.width, imageSize.height),
+      Offset(0, imageSize.height),
+    ]) {
+      final rotated = _rotate(
+        Offset(
+          (corner.dx - imageSize.width / 2) * total,
+          (corner.dy - imageSize.height / 2) * total,
+        ),
+        rotation,
+      );
+      if (rotated.dx < minX) minX = rotated.dx;
+      if (rotated.dx > maxX) maxX = rotated.dx;
+      if (rotated.dy < minY) minY = rotated.dy;
+      if (rotated.dy > maxY) maxY = rotated.dy;
+    }
+
+    final bounded = Offset(
+      _boundOffset(offset.dx, minX, maxX, viewportSize.width),
+      _boundOffset(offset.dy, minY, maxY, viewportSize.height),
+    );
+    if (bounded == offset) return this;
+    return copyWith(offset: bounded);
+  }
+
+  static double _boundOffset(
+    double value,
+    double minRelative,
+    double maxRelative,
+    double viewport,
+  ) {
+    final span = maxRelative - minRelative;
+    if (span <= viewport) return 0;
+    final minOffset = viewport / 2 - maxRelative;
+    final maxOffset = -viewport / 2 - minRelative;
+    return value.clamp(minOffset, maxOffset).toDouble();
+  }
+
   /// Исходный вид: план вписан целиком, без поворота и сдвига.
   MapTransform get reset =>
       MapTransform(viewportSize: viewportSize, imageSize: imageSize);

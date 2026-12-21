@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:excel/excel.dart' hide Border;
 
 import '../models/schedule.dart';
+import '../models/schedule_course.dart';
 import 'net.dart';
 
 /// Запрос на разбор книги расписания в отдельном изоляте.
@@ -47,7 +48,10 @@ class ScheduleParser {
     required String sheetName,
     required String faculty,
   }) {
-    final sheet = excel.tables[sheetName];
+    final actualSheetName =
+        ScheduleCourse.resolveSheetName(excel.tables.keys, sheetName) ??
+        sheetName;
+    final sheet = excel.tables[actualSheetName];
     if (sheet == null) {
       final available = excel.tables.keys.join(', ');
       throw AppException.parse(
@@ -64,7 +68,7 @@ class ScheduleParser {
     //    Главная ячейка — та, что в левом верхнем углу объединения.
     final mergedMap = <String, String>{}; // "B2" -> "A2"
     try {
-      final merged = excel.getMergedCells(sheetName);
+      final merged = excel.getMergedCells(actualSheetName);
       for (final range in merged) {
         final cells = _expandMergedRange(range);
         if (cells.isEmpty) continue;
@@ -219,7 +223,7 @@ class ScheduleParser {
 
     return ScheduleData(
       faculty: faculty,
-      course: sheetName,
+      course: ScheduleCourse.normalize(actualSheetName) ?? actualSheetName,
       groups: groups.map((g) => g.name).toList(),
       groupCols: groups
           .map((g) => GroupInfo(name: g.name, hasSubgroups: g.subCol >= 0))

@@ -102,6 +102,77 @@ void main() {
     );
   });
 
+  group('границы панорамирования', () {
+    // Экран телефона и реальный план 5-го этажа.
+    const phone = Size(360, 600);
+    const image = Size(1797, 1114);
+
+    test('на максимальном зуме правый край и аудитория 405 достижимы', () {
+      const zoomed = MapTransform(
+        viewportSize: phone,
+        imageSize: image,
+        scale: MapTransform.maxScale,
+      );
+      final bounded = zoomed
+          .copyWith(offset: const Offset(-100000, 0))
+          .clampOffset();
+      final room405 = bounded.toScreen(const Offset(1763, 1076));
+
+      expect(bounded.offset.dx, lessThan(-1000));
+      expect(bounded.toScreen(const Offset(1797, 0)).dx, closeTo(360, 0.001));
+      expect(room405.dx, inInclusiveRange(0, 360));
+    });
+
+    test('вписанный план нельзя сдвинуть в пустой экран', () {
+      const fitted = MapTransform(viewportSize: phone, imageSize: image);
+
+      final shifted = fitted
+          .copyWith(offset: const Offset(50000, -50000))
+          .clampOffset();
+
+      expect(shifted.offset, Offset.zero);
+      expect(
+        shifted.toScreen(const Offset(898.5, 557)),
+        const Offset(180, 300),
+      );
+    });
+
+    test('после поворота и увеличения план остаётся в границах экрана', () {
+      const rotated = MapTransform(
+        viewportSize: phone,
+        imageSize: image,
+        scale: 3.2,
+        rotation: 0.75,
+      );
+
+      for (final candidate in const <Offset>[
+        Offset(-100000, -100000),
+        Offset(100000, 100000),
+        Offset(-100000, 100000),
+      ]) {
+        final bounded = rotated.copyWith(offset: candidate).clampOffset();
+        final corners = <Offset>[
+          for (final corner in const <Offset>[
+            Offset.zero,
+            Offset(1797, 0),
+            Offset(1797, 1114),
+            Offset(0, 1114),
+          ])
+            bounded.toScreen(corner),
+        ];
+        final minX = corners.map((p) => p.dx).reduce((a, b) => a < b ? a : b);
+        final maxX = corners.map((p) => p.dx).reduce((a, b) => a > b ? a : b);
+        final minY = corners.map((p) => p.dy).reduce((a, b) => a < b ? a : b);
+        final maxY = corners.map((p) => p.dy).reduce((a, b) => a > b ? a : b);
+
+        expect(minX, lessThanOrEqualTo(0.001));
+        expect(maxX, greaterThanOrEqualTo(359.999));
+        expect(minY, lessThanOrEqualTo(0.001));
+        expect(maxY, greaterThanOrEqualTo(599.999));
+      }
+    });
+  });
+
   test('нулевой вьюпорт не даёт NaN и бесконечностей', () {
     const transform = MapTransform(viewportSize: Size.zero, imageSize: image);
     expect(transform.fitScale.isFinite, isTrue);

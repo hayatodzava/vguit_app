@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/schedule_notification_settings.dart';
 import '../services/cache/cache_store.dart';
+import '../services/net.dart';
 import '../services/notifications/notification_store.dart';
 import '../services/notifications/schedule_alarm_scheduler.dart';
 import '../theme_controller.dart';
@@ -49,12 +50,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _saveNotificationSettings(
     ScheduleNotificationSettings settings,
   ) async {
+    final previous = _notificationSettings;
     setState(() => _notificationSettings = settings);
     try {
       await _notificationStore.saveSettings(settings);
-      await _scheduler.apply(settings);
+      final applied = await _scheduler.apply(settings);
+      if (_scheduler.isSupported && settings.isComplete && !applied) {
+        throw AppException(
+          'Не удалось запланировать фоновую проверку. '
+          'Проверьте разрешение «Будильники и напоминания».',
+        );
+      }
     } catch (error) {
       if (!mounted) return;
+      try {
+        await _notificationStore.saveSettings(previous);
+        await _scheduler.apply(previous);
+      } catch (_) {
+        // Показываем исходную ошибку сохранения/планирования.
+      }
+      if (!mounted) return;
+      setState(() => _notificationSettings = previous);
       showErrorDialog(
         context,
         title: 'Не удалось сохранить уведомления',

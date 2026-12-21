@@ -10,25 +10,36 @@ void main() {
   });
 
   group('расписание студентов', () {
-    test('курс и группа сохраняются и читаются', () async {
+    test('факультет, курс и группа сохраняются и читаются', () async {
       const prefs = SchedulePreferences();
-      await prefs.saveStudents(course: '2 курс', group: 'У-261');
+      await prefs.saveStudents(
+        faculty: 'ИТХ',
+        course: '4 курс',
+        group: 'М-237',
+      );
 
-      expect(await prefs.loadCourse(), '2 курс');
-      expect(await prefs.loadGroup(), 'У-261');
+      expect(await prefs.loadFaculty(), 'ИТХ');
+      expect(await prefs.loadCourse(), '4 курс');
+      expect(await prefs.loadGroup(), 'М-237');
     });
 
     test('«все группы» очищает сохранённую группу', () async {
       const prefs = SchedulePreferences();
-      await prefs.saveStudents(course: '2 курс', group: 'У-261');
-      await prefs.saveStudents(course: '2 курс', group: null);
+      await prefs.saveStudents(
+        faculty: 'ИТХ',
+        course: '2 курс',
+        group: 'М-261',
+      );
+      await prefs.saveStudents(faculty: 'ИТХ', course: '2 курс', group: null);
 
       expect(await prefs.loadGroup(), isNull);
+      expect(await prefs.loadFaculty(), 'ИТХ');
       expect(await prefs.loadCourse(), '2 курс');
     });
 
     test('без сохранений возвращается null', () async {
       const prefs = SchedulePreferences();
+      expect(await prefs.loadFaculty(), isNull);
       expect(await prefs.loadCourse(), isNull);
       expect(await prefs.loadGroup(), isNull);
     });

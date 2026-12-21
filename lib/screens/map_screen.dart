@@ -175,32 +175,20 @@ class _MapScreenState extends State<MapScreen> {
     _baseFocalMap = transform.toMap(details.localFocalPoint);
   }
 
-  void _onScaleUpdate(
-    ScaleUpdateDetails details,
-    MapTransform transform,
-    Size viewport,
-  ) {
+  void _onScaleUpdate(ScaleUpdateDetails details, MapTransform transform) {
     final nextScale = (_baseScale * details.scale)
         .clamp(MapTransform.minScale, MapTransform.maxScale)
         .toDouble();
     final nextRotation = _baseRotation + details.rotation;
     final next = transform
         .copyWith(scale: nextScale, rotation: nextRotation)
-        .anchor(mapPoint: _baseFocalMap, screenPoint: details.localFocalPoint);
+        .anchor(mapPoint: _baseFocalMap, screenPoint: details.localFocalPoint)
+        .clampOffset();
     setState(() {
       _scale = next.scale;
       _rotation = next.rotation;
-      _offset = _clampOffset(next.offset, viewport);
+      _offset = next.offset;
     });
-  }
-
-  Offset _clampOffset(Offset offset, Size viewport) {
-    final maxX = viewport.width * 2.5;
-    final maxY = viewport.height * 2.5;
-    return Offset(
-      offset.dx.clamp(-maxX, maxX).toDouble(),
-      offset.dy.clamp(-maxY, maxY).toDouble(),
-    );
   }
 
   void _onTapUp(TapUpDetails details, MapTransform transform, MapFloor floor) {
@@ -270,7 +258,10 @@ class _MapScreenState extends State<MapScreen> {
     if (floor == null) return;
     final viewport = _lastViewport;
     if (viewport == null) return;
-    final transform = _transformFor(floor, viewport).zoomedBy(factor);
+    final transform = _transformFor(
+      floor,
+      viewport,
+    ).zoomedBy(factor).clampOffset();
     setState(() {
       _scale = transform.scale;
       _rotation = transform.rotation;
@@ -280,6 +271,43 @@ class _MapScreenState extends State<MapScreen> {
 
   void _resetView() {
     setState(_resetViewValues);
+  }
+
+  void _resetRotation() {
+    final floor = _data?.floorsByNumber[_currentFloor];
+    final viewport = _lastViewport;
+    if (floor == null || viewport == null) {
+      setState(() => _rotation = 0);
+      return;
+    }
+    final next = _transformFor(
+      floor,
+      viewport,
+    ).copyWith(rotation: 0).clampOffset();
+    setState(() {
+      _scale = next.scale;
+      _rotation = next.rotation;
+      _offset = next.offset;
+    });
+  }
+
+  void _selectFloor(int floorNumber) {
+    if (floorNumber == _currentFloor) return;
+    final floor = _data?.floorsByNumber[floorNumber];
+    final viewport = _lastViewport;
+    if (floor == null || viewport == null) {
+      setState(() => _currentFloor = floorNumber);
+      return;
+    }
+    // У этажей разный масштаб вписывания: сохраняем зум, но не выпускаем
+    // план из вьюпорта после смены размеров изображения.
+    final next = _transformFor(floor, viewport).clampOffset();
+    setState(() {
+      _currentFloor = floorNumber;
+      _scale = next.scale;
+      _rotation = next.rotation;
+      _offset = next.offset;
+    });
   }
 
   Size? _lastViewport;
@@ -364,8 +392,7 @@ class _MapScreenState extends State<MapScreen> {
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onScaleStart: (details) => _onScaleStart(details, transform),
-                onScaleUpdate: (details) =>
-                    _onScaleUpdate(details, transform, viewport),
+                onScaleUpdate: (details) => _onScaleUpdate(details, transform),
                 onTapUp: (details) => _onTapUp(details, transform, floor),
                 child: _buildMapView(transform, floor),
               ),
@@ -525,7 +552,7 @@ class _MapScreenState extends State<MapScreen> {
       elevation: 2,
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
-        onTap: () => setState(() => _currentFloor = floorNumber),
+        onTap: () => _selectFloor(floorNumber),
         child: SizedBox(
           width: 44,
           height: 40,
@@ -577,9 +604,7 @@ class _MapScreenState extends State<MapScreen> {
               _mapButton(
                 icon: Icons.explore_outlined,
                 tooltip: 'Сбросить поворот',
-                onPressed: _rotation == 0
-                    ? null
-                    : () => setState(() => _rotation = 0),
+                onPressed: _rotation == 0 ? null : _resetRotation,
               ),
             ],
           ),
@@ -718,8 +743,7 @@ class _MapScreenState extends State<MapScreen> {
                           '${transition.label}: '
                           '${transition.fromFloor} → ${transition.toFloor}',
                         ),
-                        onPressed: () =>
-                            setState(() => _currentFloor = transition.toFloor),
+                        onPressed: () => _selectFloor(transition.toFloor),
                       ),
                   ],
                 ),

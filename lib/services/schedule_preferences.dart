@@ -9,12 +9,18 @@ class SchedulePreferences {
 
   static const String _courseKey = 'schedule_students_course';
   static const String _groupKey = 'schedule_students_group';
+  static const String _facultyKey = 'schedule_students_faculty';
   static const String _teacherKey = 'schedule_teacher_name';
   static const String _teacherDayKey = 'schedule_teacher_day';
 
   Future<SharedPreferences> get _prefs => SharedPreferences.getInstance();
 
   // ─── Расписание студентов ───
+
+  Future<String?> loadFaculty() async {
+    final prefs = await _prefs;
+    return prefs.getString(_facultyKey);
+  }
 
   Future<String?> loadCourse() async {
     final prefs = await _prefs;
@@ -26,9 +32,16 @@ class SchedulePreferences {
     return prefs.getString(_groupKey);
   }
 
-  /// Сохраняет курс и группу. `null` в группе — «все группы».
-  Future<void> saveStudents({String? course, String? group}) async {
+  /// Сохраняет факультет, курс и группу. `null` в группе — «все группы».
+  Future<void> saveStudents({
+    String? faculty,
+    String? course,
+    String? group,
+  }) async {
     final prefs = await _prefs;
+    if (faculty != null && faculty.isNotEmpty) {
+      await prefs.setString(_facultyKey, faculty);
+    }
     if (course != null && course.isNotEmpty) {
       await prefs.setString(_courseKey, course);
     }

@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:excel/excel.dart' hide Border;
 
+import '../models/schedule_course.dart';
 import 'net.dart';
 import 'schedule_parser.dart';
 
@@ -80,7 +81,10 @@ class ScheduleSources {
           final name = group.name.trim();
           if (name.isEmpty) continue;
           // Если группа встречается на нескольких листах — оставляем первый.
-          result.putIfAbsent(name, () => sheetName);
+          result.putIfAbsent(
+            name,
+            () => ScheduleCourse.normalize(sheetName) ?? sheetName.trim(),
+          );
         }
       } catch (_) {
         // Лист другого формата (титульный и т.п.) — пропускаем.
