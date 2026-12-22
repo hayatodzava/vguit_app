@@ -6,6 +6,7 @@ import '../../services/notifications/schedule_notifier.dart';
 import '../../services/notifications/schedule_watcher.dart';
 import '../../services/schedule_cache.dart';
 import '../../services/schedule_sources.dart';
+import '../../widgets/app_dropdown_field.dart';
 import '../../widgets/error_dialog.dart';
 
 /// Раздел «Уведомления» в настройках.
@@ -220,22 +221,12 @@ class _NotificationSettingsSectionState
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                DropdownButtonFormField<ScheduleCheckFrequency>(
-                  initialValue: _settings.frequency,
-                  key: ValueKey('freq-${_settings.frequency.name}'),
-                  decoration: const InputDecoration(
-                    labelText: 'Как часто проверять',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                  items: ScheduleCheckFrequency.values
-                      .map(
-                        (frequency) => DropdownMenuItem(
-                          value: frequency,
-                          child: Text(frequency.label),
-                        ),
-                      )
-                      .toList(),
+                AppDropdownField<ScheduleCheckFrequency>(
+                  value: _settings.frequency,
+                  items: ScheduleCheckFrequency.values,
+                  label: 'Как часто проверять',
+                  labelBuilder: (frequency) => frequency.label,
+                  leadingIcon: Icons.repeat_rounded,
                   onChanged: (frequency) {
                     if (frequency == null) return;
                     _update(_settings.copyWith(frequency: frequency));
@@ -243,23 +234,12 @@ class _NotificationSettingsSectionState
                 ),
                 if (_settings.frequency == ScheduleCheckFrequency.weekly) ...[
                   const SizedBox(height: 12),
-                  DropdownButtonFormField<int>(
-                    initialValue: _settings.weekday,
-                    key: ValueKey('weekday-${_settings.weekday}'),
-                    decoration: const InputDecoration(
-                      labelText: 'День недели',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                    items: List<DropdownMenuItem<int>>.generate(
-                      7,
-                      (index) => DropdownMenuItem<int>(
-                        value: index + 1,
-                        child: Text(
-                          ScheduleNotificationSettings.weekdayName(index + 1),
-                        ),
-                      ),
-                    ),
+                  AppDropdownField<int>(
+                    value: _settings.weekday,
+                    items: List<int>.generate(7, (index) => index + 1),
+                    label: 'День недели',
+                    labelBuilder: ScheduleNotificationSettings.weekdayName,
+                    leadingIcon: Icons.today_outlined,
                     onChanged: (weekday) {
                       if (weekday == null) return;
                       _update(_settings.copyWith(weekday: weekday));
@@ -276,24 +256,11 @@ class _NotificationSettingsSectionState
                   onTap: _pickTime,
                 ),
                 const SizedBox(height: 4),
-                DropdownButtonFormField<String>(
-                  initialValue: _settings.faculty,
-                  key: ValueKey(
-                    'notify-faculty-${_settings.faculty ?? 'none'}',
-                  ),
-                  decoration: const InputDecoration(
-                    labelText: 'Факультет',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                  items: ScheduleSources.faculties
-                      .map(
-                        (faculty) => DropdownMenuItem(
-                          value: faculty,
-                          child: Text(faculty),
-                        ),
-                      )
-                      .toList(),
+                AppDropdownField<String>(
+                  value: _settings.faculty,
+                  items: ScheduleSources.faculties,
+                  label: 'Факультет',
+                  leadingIcon: Icons.school_outlined,
                   onChanged: _pickFaculty,
                 ),
                 const SizedBox(height: 12),

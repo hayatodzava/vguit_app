@@ -44,6 +44,34 @@ void main() {
     expect(data.errors, isEmpty);
   });
 
+  test('аудитории цоколя с 1 по 11 подписаны с буквой «и»', () {
+    final basement = data.floorsByNumber[-1]!;
+    final roomLabels = basement.nodes
+        .where((node) => node.type == MapNodeType.room)
+        .map((node) => node.label)
+        .toSet();
+
+    expect(
+      roomLabels,
+      containsAll(<String>[
+        '1и',
+        '2и',
+        '3и',
+        '4и',
+        '5и',
+        '6и',
+        '7и',
+        '8и',
+        '9и',
+        '10и',
+        '11и',
+      ]),
+    );
+    for (var number = 1; number <= 11; number++) {
+      expect(roomLabels, isNot(contains('$number')));
+    }
+  });
+
   test('в каждом этаже есть лестницы с привязкой к этажам', () {
     for (final floor in data.floors) {
       final stairs = floor.nodes.where((n) => n.isStairs).toList();

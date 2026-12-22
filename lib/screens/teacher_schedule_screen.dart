@@ -4,6 +4,7 @@ import '../models/teacher_schedule.dart';
 import '../services/net.dart';
 import '../services/schedule_preferences.dart';
 import '../services/teacher_service.dart';
+import '../widgets/app_dropdown_field.dart';
 import '../widgets/error_banner.dart';
 import '../widgets/error_dialog.dart';
 import 'search_picker_dialog.dart';
@@ -217,13 +218,12 @@ class _TeacherScheduleScreenState extends State<TeacherScheduleScreen> {
               Row(
                 children: [
                   Expanded(
-                    child: OutlinedButton.icon(
-                      icon: const Icon(Icons.person),
-                      label: Text(
-                        _selectedTeacher ?? 'Выбрать преподавателя',
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      onPressed: _teachers.isEmpty
+                    child: AppPickerField(
+                      label: 'Преподаватель',
+                      value: _selectedTeacher,
+                      placeholder: 'Выбрать преподавателя',
+                      leadingIcon: Icons.person_outline_rounded,
+                      onTap: _teachers.isEmpty
                           ? null
                           : () async {
                               final chosen =
@@ -232,6 +232,7 @@ class _TeacherScheduleScreenState extends State<TeacherScheduleScreen> {
                                     title: 'Преподаватель',
                                     items: _teachers,
                                     hint: 'Поиск по ФИО',
+                                    selected: _selectedTeacher,
                                   );
                               if (chosen != null) await _selectTeacher(chosen);
                             },
@@ -248,27 +249,15 @@ class _TeacherScheduleScreenState extends State<TeacherScheduleScreen> {
                 ],
               ),
               const SizedBox(height: 8),
-              DropdownButtonFormField<String>(
-                initialValue: _selectedDay ?? _allDays,
-                key: ValueKey('day-${_selectedDay ?? _allDays}'),
-                decoration: const InputDecoration(
-                  labelText: 'День недели',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-                items: [
-                  const DropdownMenuItem<String>(
-                    value: _allDays,
-                    child: Text('Все дни'),
-                  ),
-                  ..._daysOrder.map(
-                    (day) => DropdownMenuItem<String>(
-                      value: day,
-                      child: Text(_capitalizeDay(day)),
-                    ),
-                  ),
-                ],
+              AppDropdownField<String>(
+                value: _selectedDay ?? _allDays,
+                items: <String>[_allDays, ..._daysOrder],
+                label: 'День недели',
+                leadingIcon: Icons.calendar_today_outlined,
+                labelBuilder: (day) =>
+                    day == _allDays ? 'Все дни' : _capitalizeDay(day),
                 onChanged: (value) async {
+                  if (value == null) return;
                   setState(
                     () => _selectedDay = value == _allDays ? null : value,
                   );

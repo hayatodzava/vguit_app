@@ -2,9 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'search_picker_dialog.dart';
 
-/// Боковое меню расписания: выбор курса и одной группы.
-///
-/// Группа выбирается тем же диалогом с поиском, что и на экране рейтинга.
+/// Боковое меню расписания в визуальной системе нового интерфейса.
 class CourseDrawer extends StatelessWidget {
   final String selectedCourse;
   final List<String> courses;
@@ -45,6 +43,7 @@ class CourseDrawer extends StatelessWidget {
       title: 'Выберите группу',
       items: <String>[allGroupsLabel, ...groups],
       hint: 'Поиск группы',
+      selected: selectedGroup ?? allGroupsLabel,
       labelBuilder: (item) {
         if (item == allGroupsLabel) return item;
         final course = groupCourses?[item];
@@ -58,72 +57,227 @@ class CourseDrawer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-
-    return Drawer(
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    return Material(
+      color: scheme.surface,
+      elevation: 18,
+      shadowColor: Colors.black54,
+      clipBehavior: Clip.antiAlias,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.horizontal(left: Radius.circular(30)),
+      ),
       child: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text('Выбор курса', style: theme.textTheme.titleLarge),
+              padding: const EdgeInsets.fromLTRB(18, 18, 10, 10),
+              child: Row(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      gradient: LinearGradient(
+                        colors: [scheme.primary, scheme.tertiary],
+                      ),
+                    ),
+                    child: const Icon(
+                      Icons.school_outlined,
+                      color: Colors.white,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 11),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Моя учёба',
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.4,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Курс и группа для расписания',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    tooltip: 'Закрыть',
+                    icon: const Icon(Icons.close_rounded, size: 21),
+                  ),
+                ],
+              ),
             ),
-            const Divider(height: 1),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 9),
+              child: Text(
+                'КУРС',
+                style: TextStyle(
+                  color: scheme.onSurfaceVariant,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.1,
+                ),
+              ),
+            ),
             Expanded(
-              child: ListView.builder(
+              child: ListView.separated(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
                 itemCount: courses.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 7),
                 itemBuilder: (context, index) {
                   final course = courses[index];
                   final selected = course == selectedCourse;
-                  return ListTile(
-                    leading: Icon(
-                      selected
-                          ? Icons.radio_button_checked
-                          : Icons.radio_button_off,
-                      color: selected ? theme.colorScheme.primary : null,
+                  return Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      onTap: () => onSelected(course),
+                      borderRadius: BorderRadius.circular(18),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 13,
+                        ),
+                        decoration: BoxDecoration(
+                          color: selected
+                              ? scheme.primary.withValues(alpha: 0.10)
+                              : scheme.surfaceContainerLowest,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                            color: selected
+                                ? scheme.primary.withValues(alpha: 0.42)
+                                : scheme.outlineVariant,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            AnimatedContainer(
+                              duration: const Duration(milliseconds: 180),
+                              width: 25,
+                              height: 25,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: selected
+                                    ? scheme.primary
+                                    : Colors.transparent,
+                                border: selected
+                                    ? null
+                                    : Border.all(
+                                        color: scheme.outline,
+                                        width: 1.8,
+                                      ),
+                              ),
+                              child: selected
+                                  ? const Icon(
+                                      Icons.check_rounded,
+                                      size: 16,
+                                      color: Colors.white,
+                                    )
+                                  : null,
+                            ),
+                            const SizedBox(width: 11),
+                            Expanded(
+                              child: Text(
+                                course,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: selected
+                                      ? scheme.primary
+                                      : scheme.onSurface,
+                                  fontWeight: selected
+                                      ? FontWeight.w800
+                                      : FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                    title: Text(course),
-                    selected: selected,
-                    onTap: () => onSelected(course),
                   );
                 },
               ),
             ),
-            const Divider(height: 1),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-              child: Text('Группа', style: theme.textTheme.titleSmall),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: OutlinedButton.icon(
-                icon: const Icon(Icons.group),
-                label: Text(
-                  groupsLoading
-                      ? 'Загружаем группы…'
-                      : (selectedGroup ?? allGroupsLabel),
-                  overflow: TextOverflow.ellipsis,
-                ),
-                onPressed: groupsLoading || groups.isEmpty
-                    ? null
-                    : () => _pickGroup(context),
+            Container(
+              margin: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(15),
+              decoration: BoxDecoration(
+                color: isDark
+                    ? const Color(0xFF18243B)
+                    : const Color(0xFFF3F6FC),
+                borderRadius: BorderRadius.circular(23),
+                border: Border.all(color: scheme.outlineVariant),
               ),
-            ),
-            if (groupsLoading)
-              const Padding(
-                padding: EdgeInsets.fromLTRB(16, 12, 16, 0),
-                child: LinearProgressIndicator(minHeight: 2),
-              ),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(
-                groupsLoading
-                    ? 'Собираем список групп факультета…'
-                    : groups.isEmpty
-                    ? 'Выберите курс, затем группу'
-                    : 'Все группы факультета. Выбор оставляет в таблице '
-                          'одну колонку и переключает на нужный курс',
-                style: const TextStyle(fontSize: 12, color: Colors.grey),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.groups_2_outlined,
+                        size: 18,
+                        color: scheme.primary,
+                      ),
+                      const SizedBox(width: 7),
+                      Text(
+                        'Группа',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 46,
+                    child: FilledButton.tonalIcon(
+                      onPressed: groupsLoading || groups.isEmpty
+                          ? null
+                          : () => _pickGroup(context),
+                      icon: groupsLoading
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.group_outlined, size: 18),
+                      label: Text(
+                        groupsLoading
+                            ? 'Загружаем группы…'
+                            : (selectedGroup ?? allGroupsLabel),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 9),
+                  Text(
+                    groupsLoading
+                        ? 'Собираем список групп факультета…'
+                        : groups.isEmpty
+                        ? 'Выберите курс, затем группу'
+                        : 'Все группы факультета. Выбор покажет в ленте '
+                              'только вашу группу и переключит на нужный курс.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      height: 1.4,
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],

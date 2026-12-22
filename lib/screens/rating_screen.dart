@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../models/rating.dart';
 import '../services/net.dart';
 import '../services/rating_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/app_dropdown_field.dart';
 import '../widgets/error_banner.dart';
 import '../widgets/error_dialog.dart';
 import 'rating_my_scores_screen.dart';
@@ -10,7 +12,9 @@ import 'rating_vedomost_screen.dart';
 import 'search_picker_dialog.dart';
 
 class RatingScreen extends StatefulWidget {
-  const RatingScreen({super.key});
+  const RatingScreen({super.key, this.bottomInset = 0});
+
+  final double bottomInset;
 
   @override
   State<RatingScreen> createState() => _RatingScreenState();
@@ -32,6 +36,7 @@ class _RatingScreenState extends State<RatingScreen> {
 
   AppException? _error;
   DateTime? _lastUpdated;
+  String? _recordBook;
 
   @override
   void initState() {
@@ -81,6 +86,10 @@ class _RatingScreenState extends State<RatingScreen> {
       }
       try {
         await _restoreGroup();
+        final group = _selectedGroup;
+        if (group != null) {
+          _recordBook = await _service.loadSelectedRecordBook(group.id);
+        }
       } catch (error) {
         _handleError(error, 'Не удалось загрузить предметы', showDialog: false);
       }
@@ -179,6 +188,7 @@ class _RatingScreenState extends State<RatingScreen> {
             _selectedGroup = null;
             _groups = const <Group>[];
             _subjects = const <Subject>[];
+            _recordBook = null;
           });
         } else {
           setState(() => _selectedFaculty = match);
@@ -202,7 +212,12 @@ class _RatingScreenState extends State<RatingScreen> {
           await _loadSubjects(selected, force: true);
         } else {
           await _service.clearSelectedGroup();
-          if (mounted) setState(() => _selectedGroup = null);
+          if (mounted) {
+            setState(() {
+              _selectedGroup = null;
+              _recordBook = null;
+            });
+          }
         }
       }
       if (mounted) setState(() => _lastUpdated = DateTime.now());
@@ -225,6 +240,7 @@ class _RatingScreenState extends State<RatingScreen> {
       _selectedGroup = null;
       _groups = const <Group>[];
       _subjects = const <Subject>[];
+      _recordBook = null;
       _error = null;
       _loadingGroups = true;
     });
@@ -243,12 +259,15 @@ class _RatingScreenState extends State<RatingScreen> {
     setState(() {
       _selectedGroup = group;
       _subjects = const <Subject>[];
+      _recordBook = null;
       _error = null;
       _loadingSubjects = true;
     });
     try {
       await _service.saveSelectedGroupId(group.id);
       await _loadSubjects(group);
+      final savedRecordBook = await _service.loadSelectedRecordBook(group.id);
+      if (mounted) setState(() => _recordBook = savedRecordBook);
     } catch (error) {
       _handleError(error, 'Не удалось загрузить предметы');
     } finally {
@@ -259,13 +278,16 @@ class _RatingScreenState extends State<RatingScreen> {
   void _openVedomost(Subject subject) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) =>
-            RatingVedomostScreen(service: _service, subject: subject),
+        builder: (_) => RatingVedomostScreen(
+          service: _service,
+          subject: subject,
+          highlightRecordBook: _recordBook,
+        ),
       ),
     );
   }
 
-  Future<void> _openMyScores() async {
+  Future<void> _openMyScores({bool forcePicker = false}) async {
     if (_selectedGroup == null || _subjects.isEmpty) return;
 
     setState(() => _loadingSubjects = true);
@@ -286,24 +308,34 @@ class _RatingScreenState extends State<RatingScreen> {
     if (!mounted) return;
     setState(() => _loadingSubjects = false);
 
-    final chosen = await showSearchPickerDialog<String>(
-      context: context,
-      title: 'Выберите номер зачётки',
-      items: recordBooks,
-      hint: 'Введите номер зачётки',
-    );
-    if (!mounted || chosen == null) return;
+    String? chosen;
+    final saved = _recordBook;
+    if (!forcePicker && saved != null && recordBooks.contains(saved)) {
+      chosen = saved;
+    } else {
+      chosen = await showSearchPickerDialog<String>(
+        context: context,
+        title: 'Выберите номер зачётки',
+        items: recordBooks,
+        hint: 'Введите номер зачётки',
+        selected: saved,
+      );
+    }
+    final group = _selectedGroup;
+    if (!mounted || chosen == null || group == null) return;
+    final recordBook = chosen;
 
-    await _service.saveSelectedRecordBook(chosen);
+    await _service.saveSelectedRecordBook(group.id, recordBook);
 
     if (!mounted) return;
+    setState(() => _recordBook = recordBook);
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => RatingMyScoresScreen(
           service: _service,
           subjects: _subjects,
-          recordBook: chosen,
-          groupName: _selectedGroup!.name,
+          recordBook: recordBook,
+          groupName: group.name,
         ),
       ),
     );
@@ -361,30 +393,21 @@ class _RatingScreenState extends State<RatingScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          DropdownButtonFormField<Faculty>(
-            initialValue: _selectedFaculty,
-            key: ValueKey('faculty-${_selectedFaculty?.id ?? 'none'}'),
-            decoration: const InputDecoration(
-              labelText: 'Факультет',
-              border: OutlineInputBorder(),
-              isDense: true,
-            ),
-            items: _faculties
-                .map(
-                  (f) =>
-                      DropdownMenuItem<Faculty>(value: f, child: Text(f.name)),
-                )
-                .toList(),
+          AppDropdownField<Faculty>(
+            value: _selectedFaculty,
+            items: _faculties,
+            label: 'Факультет',
+            leadingIcon: Icons.school_outlined,
+            labelBuilder: (faculty) => faculty.name,
             onChanged: _anyLoading ? null : _selectFaculty,
           ),
           const SizedBox(height: 8),
-          OutlinedButton.icon(
-            icon: const Icon(Icons.group),
-            label: Text(
-              _selectedGroup?.name ?? 'Выбрать группу',
-              overflow: TextOverflow.ellipsis,
-            ),
-            onPressed: _groups.isEmpty || _anyLoading
+          AppPickerField(
+            label: 'Группа',
+            value: _selectedGroup?.name,
+            placeholder: 'Выбрать группу',
+            leadingIcon: Icons.groups_2_outlined,
+            onTap: _groups.isEmpty || _anyLoading
                 ? null
                 : () async {
                     final chosen = await showSearchPickerDialog<Group>(
@@ -393,17 +416,13 @@ class _RatingScreenState extends State<RatingScreen> {
                       items: _groups,
                       hint: 'Поиск группы',
                       labelBuilder: (group) => group.name,
+                      selected: _selectedGroup,
                     );
                     if (chosen != null) await _selectGroup(chosen);
                   },
           ),
           const SizedBox(height: 8),
-          if (_subjects.isNotEmpty)
-            FilledButton.icon(
-              icon: const Icon(Icons.search),
-              label: const Text('Найти мою зачётку'),
-              onPressed: _anyLoading ? null : _openMyScores,
-            ),
+          if (_subjects.isNotEmpty) _buildRecordBookCard(),
           const SizedBox(height: 6),
           if (_lastUpdated != null)
             Text(
@@ -411,6 +430,169 @@ class _RatingScreenState extends State<RatingScreen> {
               style: Theme.of(context).textTheme.bodySmall,
             ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildRecordBookCard() {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final palette = AccentPalette.fromColor(scheme.primary)
+        .forHero(theme.brightness);
+    final hasRecordBook = _recordBook != null;
+    final radius = BorderRadius.circular(24);
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: [
+          BoxShadow(
+            color: scheme.primary.withValues(alpha: 0.24),
+            blurRadius: 22,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: Material(
+          color: Colors.transparent,
+          child: Ink(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [palette.gradientStart, palette.gradientEnd],
+              ),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                InkWell(
+                  key: const ValueKey('open-my-record-book'),
+                  onTap: _anyLoading ? null : _openMyScores,
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 46,
+                          height: 46,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(15),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.18),
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.school_outlined,
+                            color: Colors.white,
+                            size: 23,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'МОЯ ЗАЧЁТКА',
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.78),
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.9,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                hasRecordBook
+                                    ? '№ ${_recordBook!}'
+                                    : 'Открыть свои оценки',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -0.3,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                hasRecordBook
+                                    ? 'Все предметы и контрольные точки'
+                                    : 'Выберите свой номер один раз',
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.80),
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.15),
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.18),
+                            ),
+                          ),
+                          child: Icon(
+                            hasRecordBook
+                                ? Icons.arrow_forward_rounded
+                                : Icons.search_rounded,
+                            color: Colors.white,
+                            size: 19,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (hasRecordBook) ...[
+                  Divider(
+                    height: 1,
+                    color: Colors.white.withValues(alpha: 0.16),
+                  ),
+                  InkWell(
+                    key: const ValueKey('change-record-book'),
+                    onTap: _anyLoading
+                        ? null
+                        : () => _openMyScores(forcePicker: true),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 11,
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(
+                            Icons.swap_horiz_rounded,
+                            size: 17,
+                            color: Colors.white,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            'Выбрать другой номер зачётки',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.94),
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -434,24 +616,96 @@ class _RatingScreenState extends State<RatingScreen> {
         child: Text('У группы нет предметов', style: TextStyle(fontSize: 16)),
       );
     }
-    return ListView.builder(
-      itemCount: _subjects.length,
-      itemBuilder: (context, index) {
-        final subject = _subjects[index];
-        return ListTile(
-          leading: Icon(
-            subject.type.toLowerCase().contains('экзамен')
-                ? Icons.assignment
-                : Icons.check_circle_outline,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+          child: Text(
+            'Ведомости группы',
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(fontWeight: FontWeight.w800),
           ),
-          title: Text(subject.name),
-          subtitle: Text(subject.type),
-          trailing: subject.closed
-              ? const Icon(Icons.lock, size: 18)
-              : const Icon(Icons.lock_open, size: 18),
-          onTap: () => _openVedomost(subject),
-        );
-      },
+        ),
+        Expanded(
+          child: ListView.separated(
+            padding: EdgeInsets.fromLTRB(12, 0, 12, 26 + widget.bottomInset),
+            itemCount: _subjects.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 9),
+            itemBuilder: (context, index) {
+              final subject = _subjects[index];
+              final scheme = Theme.of(context).colorScheme;
+              final isExam = subject.type.toLowerCase().contains('экзамен');
+              return Card(
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => _openVedomost(subject),
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: scheme.primary.withValues(alpha: 0.10),
+                            borderRadius: BorderRadius.circular(15),
+                          ),
+                          child: Icon(
+                            isExam
+                                ? Icons.assignment_outlined
+                                : Icons.fact_check_outlined,
+                            color: scheme.primary,
+                            size: 22,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                subject.name,
+                                style: Theme.of(context).textTheme.titleMedium
+                                    ?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: -0.2,
+                                    ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                subject.type,
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(color: scheme.onSurfaceVariant),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        if (subject.closed)
+                          Tooltip(
+                            message: 'Ведомость закрыта',
+                            child: Icon(
+                              Icons.lock_outline_rounded,
+                              size: 18,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          )
+                        else
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            size: 22,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 

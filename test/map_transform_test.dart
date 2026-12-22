@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vguit_app/models/map_transform.dart';
@@ -107,7 +109,7 @@ void main() {
     const phone = Size(360, 600);
     const image = Size(1797, 1114);
 
-    test('на максимальном зуме правый край и аудитория 405 достижимы', () {
+    test('на максимальном зуме крайние аудитории можно подвести к центру', () {
       const zoomed = MapTransform(
         viewportSize: phone,
         imageSize: image,
@@ -119,25 +121,45 @@ void main() {
       final room405 = bounded.toScreen(const Offset(1763, 1076));
 
       expect(bounded.offset.dx, lessThan(-1000));
-      expect(bounded.toScreen(const Offset(1797, 0)).dx, closeTo(360, 0.001));
       expect(room405.dx, inInclusiveRange(0, 360));
-    });
-
-    test('вписанный план нельзя сдвинуть в пустой экран', () {
-      const fitted = MapTransform(viewportSize: phone, imageSize: image);
-
-      final shifted = fitted
-          .copyWith(offset: const Offset(50000, -50000))
+      final centered = zoomed
+          .anchor(
+            mapPoint: const Offset(1763, 1076),
+            screenPoint: phone.center(Offset.zero),
+          )
           .clampOffset();
-
-      expect(shifted.offset, Offset.zero);
       expect(
-        shifted.toScreen(const Offset(898.5, 557)),
-        const Offset(180, 300),
+        centered.toScreen(const Offset(1763, 1076)).dx,
+        closeTo(phone.width / 2, 0.001),
       );
     });
 
-    test('после поворота и увеличения план остаётся в границах экрана', () {
+    test('вписанный план листается в обе стороны и остаётся видимым', () {
+      const fitted = MapTransform(viewportSize: phone, imageSize: image);
+
+      final rightDown = fitted
+          .copyWith(offset: const Offset(50000, 50000))
+          .clampOffset();
+      final leftUp = fitted
+          .copyWith(offset: const Offset(-50000, -50000))
+          .clampOffset();
+
+      expect(rightDown.offset.dx, greaterThan(100));
+      expect(rightDown.offset.dy, greaterThan(100));
+      expect(leftUp.offset.dx, lessThan(-100));
+      expect(leftUp.offset.dy, lessThan(-100));
+      for (final transformed in <MapTransform>[rightDown, leftUp]) {
+        final topLeft = transformed.toScreen(Offset.zero);
+        final topRight = transformed.toScreen(const Offset(1797, 0));
+        final bottomLeft = transformed.toScreen(const Offset(0, 1114));
+        expect(topRight.dx - topLeft.dx, closeTo(360, 0.001));
+        expect(bottomLeft.dy - topLeft.dy, greaterThanOrEqualTo(200));
+        expect(topRight.dx > 0 && topLeft.dx < phone.width, isTrue);
+        expect(bottomLeft.dy > 0 && topLeft.dy < phone.height, isTrue);
+      }
+    });
+
+    test('после поворота и увеличения видима достаточная часть плана', () {
       const rotated = MapTransform(
         viewportSize: phone,
         imageSize: image,
@@ -165,10 +187,31 @@ void main() {
         final minY = corners.map((p) => p.dy).reduce((a, b) => a < b ? a : b);
         final maxY = corners.map((p) => p.dy).reduce((a, b) => a > b ? a : b);
 
-        expect(minX, lessThanOrEqualTo(0.001));
-        expect(maxX, greaterThanOrEqualTo(359.999));
-        expect(minY, lessThanOrEqualTo(0.001));
-        expect(maxY, greaterThanOrEqualTo(599.999));
+        final totalWidth = maxX - minX;
+        final totalHeight = maxY - minY;
+        final visibleWidth = math.min(maxX, phone.width) - math.max(minX, 0.0);
+        final visibleHeight =
+            math.min(maxY, phone.height) - math.max(minY, 0.0);
+        expect(
+          visibleWidth,
+          greaterThanOrEqualTo(
+            math.min(
+                  totalWidth,
+                  phone.width * MapTransform.minVisibleFraction,
+                ) -
+                0.01,
+          ),
+        );
+        expect(
+          visibleHeight,
+          greaterThanOrEqualTo(
+            math.min(
+                  totalHeight,
+                  phone.height * MapTransform.minVisibleFraction,
+                ) -
+                0.01,
+          ),
+        );
       }
     });
   });

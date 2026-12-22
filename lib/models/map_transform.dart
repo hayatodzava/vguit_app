@@ -24,6 +24,9 @@ class MapTransform {
   static const double minScale = 0.5;
   static const double maxScale = 8.0;
 
+  /// Какую долю вьюпорта должен занимать видимый край плана при панорамировании.
+  static const double minVisibleFraction = 0.25;
+
   final Size viewportSize;
   final Size imageSize;
 
@@ -89,12 +92,11 @@ class MapTransform {
         .anchor(mapPoint: toMap(screenCenter), screenPoint: screenCenter);
   }
 
-  /// Ограничивает сдвиг так, чтобы план нельзя было утащить за экран.
+  /// Ограничивает сдвиг, оставляя часть плана в пределах экрана.
   ///
-  /// Для каждого измерения: если план больше вьюпорта, его края можно
-  /// довести ровно до края экрана; если меньше — план остаётся по центру.
-  /// Учитываются масштаб и поворот, поэтому крайние аудитории достижимы
-  /// при любом приближении.
+  /// Карту можно свободно двигать вверх/вниз и влево/вправо на любом масштабе:
+  /// не менее [minVisibleFraction] вьюпорта (или весь план, если он меньше)
+  /// остаётся видимой. Крайние аудитории можно подвести к центру экрана.
   MapTransform clampOffset() {
     if (viewportSize.isEmpty) return this;
     var minX = double.infinity;
@@ -120,9 +122,13 @@ class MapTransform {
       if (rotated.dy > maxY) maxY = rotated.dy;
     }
 
+    final spanX = maxX - minX;
+    final spanY = maxY - minY;
+    final keepX = math.min(spanX, viewportSize.width * minVisibleFraction);
+    final keepY = math.min(spanY, viewportSize.height * minVisibleFraction);
     final bounded = Offset(
-      _boundOffset(offset.dx, minX, maxX, viewportSize.width),
-      _boundOffset(offset.dy, minY, maxY, viewportSize.height),
+      _boundOffset(offset.dx, minX, maxX, viewportSize.width, keepX),
+      _boundOffset(offset.dy, minY, maxY, viewportSize.height, keepY),
     );
     if (bounded == offset) return this;
     return copyWith(offset: bounded);
@@ -133,11 +139,10 @@ class MapTransform {
     double minRelative,
     double maxRelative,
     double viewport,
+    double keepVisible,
   ) {
-    final span = maxRelative - minRelative;
-    if (span <= viewport) return 0;
-    final minOffset = viewport / 2 - maxRelative;
-    final maxOffset = -viewport / 2 - minRelative;
+    final minOffset = keepVisible - viewport / 2 - maxRelative;
+    final maxOffset = viewport - keepVisible - viewport / 2 - minRelative;
     return value.clamp(minOffset, maxOffset).toDouble();
   }
 

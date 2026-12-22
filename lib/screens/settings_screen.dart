@@ -7,6 +7,7 @@ import '../services/notifications/notification_store.dart';
 import '../services/notifications/schedule_alarm_scheduler.dart';
 import '../theme_controller.dart';
 import '../widgets/error_dialog.dart';
+import 'settings/appearance_section.dart';
 import 'settings/notification_settings_section.dart';
 import 'settings/update_section.dart';
 
@@ -140,64 +141,80 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: ListenableBuilder(
         listenable: widget.themeController,
         builder: (context, _) {
+          final scheme = Theme.of(context).colorScheme;
           return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
             children: [
-              const _SectionTitle('Оформление'),
-              RadioGroup<ThemeMode>(
-                groupValue: widget.themeController.themeMode,
-                onChanged: (mode) {
-                  if (mode != null) widget.themeController.setThemeMode(mode);
-                },
-                child: const Column(
+              const _SectionTitle('Оформление', icon: Icons.palette_outlined),
+              _SurfaceCard(
+                padding: EdgeInsets.zero,
+                child: AppearanceSection(controller: widget.themeController),
+              ),
+              const _SectionTitle(
+                'Уведомления',
+                icon: Icons.notifications_none_rounded,
+              ),
+              _SurfaceCard(
+                padding: EdgeInsets.zero,
+                child: NotificationSettingsSection(
+                  settings: _notificationSettings,
+                  onChanged: _saveNotificationSettings,
+                ),
+              ),
+              const _SectionTitle('Данные', icon: Icons.storage_rounded),
+              _SurfaceCard(
+                padding: EdgeInsets.zero,
+                child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 4,
+                  ),
+                  leading: _SettingIcon(
+                    icon: Icons.cleaning_services_outlined,
+                    color: scheme.primary,
+                  ),
+                  title: const Text(
+                    'Очистить кэш',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: Text(
+                    _cacheSize == null
+                        ? 'Подсчёт размера…'
+                        : 'Занято ${formatBytes(_cacheSize!)}',
+                  ),
+                  trailing: _cacheBusy
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.chevron_right),
+                  onTap: _cacheBusy ? null : _openCacheDialog,
+                ),
+              ),
+              const _SectionTitle(
+                'О приложении',
+                icon: Icons.info_outline_rounded,
+              ),
+              const _SurfaceCard(
+                padding: EdgeInsets.symmetric(vertical: 4),
+                child: Column(
                   children: [
-                    RadioListTile<ThemeMode>(
-                      title: Text('Системная тема'),
-                      subtitle: Text('Как в настройках телефона'),
-                      value: ThemeMode.system,
-                    ),
-                    RadioListTile<ThemeMode>(
-                      title: Text('Светлая тема'),
-                      value: ThemeMode.light,
-                    ),
-                    RadioListTile<ThemeMode>(
-                      title: Text('Тёмная тема'),
-                      value: ThemeMode.dark,
+                    UpdateSection(),
+                    Divider(height: 1, indent: 16, endIndent: 16),
+                    ListTile(
+                      leading: _SettingIcon(
+                        icon: Icons.school_outlined,
+                        color: Color(0xFF0F9B8A),
+                      ),
+                      title: Text(
+                        'ВГУИТ Помощник',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: Text('Карта, расписание и рейтинг ВГУИТ'),
                     ),
                   ],
                 ),
-              ),
-              const Divider(),
-              const _SectionTitle('Уведомления'),
-              NotificationSettingsSection(
-                settings: _notificationSettings,
-                onChanged: _saveNotificationSettings,
-              ),
-              const Divider(),
-              const _SectionTitle('Данные'),
-              ListTile(
-                leading: const Icon(Icons.cleaning_services_outlined),
-                title: const Text('Очистить кэш'),
-                subtitle: Text(
-                  _cacheSize == null
-                      ? 'Подсчёт размера…'
-                      : 'Занято ${formatBytes(_cacheSize!)}',
-                ),
-                trailing: _cacheBusy
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.chevron_right),
-                onTap: _cacheBusy ? null : _openCacheDialog,
-              ),
-              const Divider(),
-              const _SectionTitle('О приложении'),
-              const UpdateSection(),
-              const ListTile(
-                leading: Icon(Icons.school_outlined),
-                title: Text('ВГУИТ Помощник'),
-                subtitle: Text('Карта, расписание и рейтинг ВГУИТ'),
               ),
             ],
           );
@@ -208,18 +225,89 @@ class _SettingsScreenState extends State<SettingsScreen> {
 }
 
 class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.text);
+  const _SectionTitle(this.text, {required this.icon});
 
   final String text;
+  final IconData icon;
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-      child: Text(
-        text,
-        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+      padding: const EdgeInsets.fromLTRB(6, 18, 6, 9),
+      child: Row(
+        children: [
+          Icon(icon, size: 16, color: scheme.primary),
+          const SizedBox(width: 7),
+          Text(
+            text,
+            style: TextStyle(
+              fontSize: 13,
+              letterSpacing: 0.2,
+              fontWeight: FontWeight.w700,
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ],
       ),
+    );
+  }
+}
+
+class _SurfaceCard extends StatelessWidget {
+  const _SurfaceCard({required this.child, this.padding});
+
+  final Widget child;
+  final EdgeInsetsGeometry? padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(24),
+      side: BorderSide(
+        color: isDark ? const Color(0xFF26334D) : const Color(0xFFE1E9F5),
+      ),
+    );
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: [
+          if (!isDark)
+            BoxShadow(
+              color: scheme.primary.withValues(alpha: 0.045),
+              blurRadius: 22,
+              offset: const Offset(0, 8),
+            ),
+        ],
+      ),
+      child: Material(
+        color: isDark ? const Color(0xFF141F34) : Colors.white,
+        shape: shape,
+        clipBehavior: Clip.antiAlias,
+        child: Padding(padding: padding ?? EdgeInsets.zero, child: child),
+      ),
+    );
+  }
+}
+
+class _SettingIcon extends StatelessWidget {
+  const _SettingIcon({required this.icon, required this.color});
+
+  final IconData icon;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 38,
+      height: 38,
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.11),
+        borderRadius: BorderRadius.circular(13),
+      ),
+      child: Icon(icon, size: 20, color: color),
     );
   }
 }

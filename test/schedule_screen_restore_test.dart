@@ -52,5 +52,17 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('нет листа'), findsNothing);
+    expect(find.text('Карточки'), findsOneWidget);
+    expect(find.text('Исследовательский семинар'), findsOneWidget);
+    expect(find.text('Таблица'), findsOneWidget);
+
+    await tester.tap(find.text('Таблица'));
+    await tester.pump();
+    expect(find.text('Мм-261'), findsOneWidget);
+
+    await tester.tap(find.text('Карточки'));
+    await tester.pump();
+    expect(find.text('Исследовательский семинар'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

@@ -402,10 +402,10 @@ class RatingService {
   static const String _selFaculty = 'sel_faculty';
   static const String _selGroup = 'sel_group';
   static const String _selRecordBook = 'sel_recordbook';
+  static const String _selRecordBookByGroup = 'sel_recordbook_group_';
 
   static const String _legacySelFaculty = 'rating_sel_faculty';
   static const String _legacySelGroup = 'rating_sel_group';
-  static const String _legacySelRecordBook = 'rating_sel_recordbook';
 
   Future<String?> _readSelection(String key, String legacyKey) async {
     final prefs = await SharedPreferences.getInstance();
@@ -434,11 +434,16 @@ class RatingService {
     await prefs.remove(_legacySelGroup);
   }
 
-  Future<void> saveSelectedRecordBook(String rb) async {
+  Future<void> saveSelectedRecordBook(String groupId, String rb) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_selRecordBook, rb);
+    await prefs.setString('$_selRecordBookByGroup$groupId', rb);
   }
 
-  Future<String?> loadSelectedRecordBook() =>
-      _readSelection(_selRecordBook, _legacySelRecordBook);
+  /// Номер зачётки запоминается для конкретной группы, чтобы при её смене
+  /// не подставлять чужой номер.
+  Future<String?> loadSelectedRecordBook(String groupId) async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString('$_selRecordBookByGroup$groupId');
+  }
 }

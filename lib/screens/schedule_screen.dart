@@ -12,11 +12,17 @@ import '../services/schedule_preferences.dart';
 import '../services/schedule_sources.dart';
 import '../widgets/error_banner.dart';
 import '../widgets/error_dialog.dart';
+import '../widgets/app_dropdown_field.dart';
+import '../widgets/lesson_details_sheet.dart';
+import '../widgets/schedule_cards_view.dart';
 import 'course_drawer.dart';
 import 'teacher_schedule_screen.dart';
 
 class ScheduleScreen extends StatefulWidget {
-  const ScheduleScreen({super.key});
+  const ScheduleScreen({super.key, this.bottomInset = 0, this.onOpenMap});
+
+  final double bottomInset;
+  final ValueChanged<String?>? onOpenMap;
 
   @override
   State<ScheduleScreen> createState() => _ScheduleScreenState();
@@ -30,7 +36,6 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   static const double _headerHeight = 48;
   static const double _cellPadding = 12;
 
-  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final ScheduleCache _cache = ScheduleCache();
 
   final ScrollController _bodyHorizontal = ScrollController();
@@ -44,6 +49,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
   /// Выбранная группа для показа; null — все группы курса.
   String? _selectedGroup;
+
+  /// Лента карточек для выбранной группы; таблица остаётся переключаемой.
+  bool _cardsMode = false;
 
   bool _isLoading = false;
   AppException? _error;
@@ -99,6 +107,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         // к значению по умолчанию. Старый формат без факультета оставляем
         // совместимым: группа применится, только если есть на листе.
         _selectedGroup = savedFaculty == null || hasKnownFaculty ? group : null;
+        _cardsMode = _selectedGroup != null;
       });
     } catch (_) {
       // Настройки недоступны — просто открываем значения по умолчанию.
@@ -234,6 +243,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       _error = null;
       // У другого факультета свои группы — выбор и каталог сбрасываем.
       _selectedGroup = null;
+      _cardsMode = false;
       _groupCatalog = null;
     });
     await _saveStudentsPreferences();
@@ -316,6 +326,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     if (_selectedGroup != null &&
         !data.groupCols.any((group) => group.name == _selectedGroup)) {
       _selectedGroup = null;
+      _cardsMode = false;
     }
     _rebuildGeometry();
   }
@@ -340,6 +351,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
     setState(() {
       _selectedGroup = group;
+      _cardsMode = group != null;
       _rebuildGeometry();
     });
     await _saveStudentsPreferences();
@@ -461,10 +473,58 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
   // ─── UI ───
 
+  Future<void> _openCoursePanel() async {
+    // Сначала дожидаемся каталога, чтобы модальный лист сразу получил
+    // актуальный список групп всего факультета.
+    await _ensureGroupCatalog();
+    if (!mounted) return;
+    final width = math.min(MediaQuery.sizeOf(context).width * 0.88, 352.0);
+    await showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Выбор курса и группы',
+      barrierColor: Colors.black54,
+      transitionDuration: const Duration(milliseconds: 240),
+      pageBuilder: (dialogContext, animation, secondaryAnimation) => Align(
+        alignment: Alignment.centerRight,
+        child: SizedBox(
+          width: width,
+          height: double.infinity,
+          child: CourseDrawer(
+            selectedCourse: _selectedCourse,
+            courses: ScheduleCourse.labels,
+            groups: _groupNames,
+            groupsLoading: _loadingCatalog,
+            groupCourses: _groupCatalog,
+            selectedGroup: _selectedGroup,
+            onSelected: (course) {
+              Navigator.of(context).pop();
+              _onCourseSelected(course);
+            },
+            onGroupSelected: (group) {
+              Navigator.of(context).pop();
+              _onGroupSelected(group);
+            },
+          ),
+        ),
+      ),
+      transitionBuilder: (context, animation, secondaryAnimation, child) =>
+          SlideTransition(
+            position: Tween<Offset>(begin: const Offset(1, 0), end: Offset.zero)
+                .animate(
+                  CurvedAnimation(
+                    parent: animation,
+                    curve: Curves.easeOutCubic,
+                  ),
+                ),
+            child: child,
+          ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      key: _scaffoldKey,
       appBar: AppBar(
         title: const Text('Расписание'),
         actions: [
@@ -472,33 +532,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             IconButton(
               icon: const Icon(Icons.menu),
               tooltip: 'Курс и группа',
-              onPressed: () {
-                _scaffoldKey.currentState?.openEndDrawer();
-                // Список групп всего факультета строится по файлу —
-                // делаем это при открытии меню, чтобы не тормозить экран.
-                _ensureGroupCatalog();
-              },
+              onPressed: _openCoursePanel,
             ),
         ],
       ),
-      endDrawer: _scheduleTab == 0
-          ? CourseDrawer(
-              selectedCourse: _selectedCourse,
-              courses: ScheduleCourse.labels,
-              groups: _groupNames,
-              groupsLoading: _loadingCatalog,
-              groupCourses: _groupCatalog,
-              selectedGroup: _selectedGroup,
-              onSelected: (course) {
-                Navigator.of(context).pop();
-                _onCourseSelected(course);
-              },
-              onGroupSelected: (group) {
-                Navigator.of(context).pop();
-                _onGroupSelected(group);
-              },
-            )
-          : null,
       body: Column(
         children: [
           Padding(
@@ -525,7 +562,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           Expanded(
             child: _scheduleTab == 0
                 ? _buildStudentsSchedule()
-                : const TeacherScheduleScreen(),
+                : Padding(
+                    padding: EdgeInsets.only(bottom: widget.bottomInset),
+                    child: const TeacherScheduleScreen(),
+                  ),
           ),
         ],
       ),
@@ -540,17 +580,11 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           child: Row(
             children: [
               Expanded(
-                child: DropdownButtonFormField<String>(
-                  initialValue: _selectedFaculty,
-                  key: ValueKey('faculty-$_selectedFaculty'),
-                  decoration: const InputDecoration(
-                    labelText: 'Факультет',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                  items: ScheduleSources.faculties
-                      .map((f) => DropdownMenuItem(value: f, child: Text(f)))
-                      .toList(),
+                child: AppDropdownField<String>(
+                  value: _selectedFaculty,
+                  items: ScheduleSources.faculties,
+                  label: 'Факультет',
+                  leadingIcon: Icons.school_outlined,
                   onChanged: _isLoading ? null : _onFacultyChanged,
                 ),
               ),
@@ -566,8 +600,51 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         if (_schedule != null) _buildStatusRow(_schedule!),
         if (_error != null && _schedule != null)
           ErrorBanner(error: _error!, onRetry: _refresh),
+        if (_schedule != null && _selectedGroup != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+            child: SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment<bool>(
+                  value: true,
+                  icon: Icon(Icons.view_agenda_outlined),
+                  label: Text('Карточки'),
+                ),
+                ButtonSegment<bool>(
+                  value: false,
+                  icon: Icon(Icons.table_rows_outlined),
+                  label: Text('Таблица'),
+                ),
+              ],
+              selected: <bool>{_cardsMode},
+              onSelectionChanged: (selection) {
+                setState(() => _cardsMode = selection.first);
+              },
+              showSelectedIcon: false,
+              expandedInsets: EdgeInsets.zero,
+              style: const ButtonStyle(
+                visualDensity: VisualDensity.compact,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                padding: WidgetStatePropertyAll(
+                  EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                ),
+                textStyle: WidgetStatePropertyAll(
+                  TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ),
+          ),
         const SizedBox(height: 8),
-        Expanded(child: _buildBody()),
+        Expanded(
+          child: Padding(
+            padding: EdgeInsets.only(
+              bottom: _cardsMode && _selectedGroup != null
+                  ? 0
+                  : widget.bottomInset,
+            ),
+            child: _buildBody(),
+          ),
+        ),
       ],
     );
   }
@@ -612,6 +689,23 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       }
       return const Center(
         child: Text('Нажмите «Обновить», чтобы загрузить расписание'),
+      );
+    }
+    if (_cardsMode && _selectedGroup != null) {
+      return ScheduleCardsView(
+        data: _schedule!,
+        group: _selectedGroup!,
+        bottomPadding: widget.bottomInset,
+        onLessonTap: widget.onOpenMap == null
+            ? null
+            : (time, variants) {
+                showLessonDetailsSheet(
+                  context: context,
+                  time: time,
+                  variants: variants,
+                  onOpenMap: widget.onOpenMap,
+                );
+              },
       );
     }
     return _buildTable();

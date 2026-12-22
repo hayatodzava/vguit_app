@@ -1,4 +1,5 @@
-import 'package:flutter/foundation.dart' show immutable, listEquals;
+import 'package:flutter/foundation.dart'
+    show ValueListenable, immutable, listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -13,7 +14,10 @@ import 'search_picker_dialog.dart';
 const Color _routeColor = Color(0xFFE57373);
 
 class MapScreen extends StatefulWidget {
-  const MapScreen({super.key});
+  const MapScreen({super.key, this.bottomInset = 0, this.requestedRoom});
+
+  final double bottomInset;
+  final ValueListenable<String?>? requestedRoom;
 
   @override
   State<MapScreen> createState() => _MapScreenState();
@@ -26,6 +30,7 @@ class _MapScreenState extends State<MapScreen> {
   MapData? _data;
   String? _loadError;
   bool _loading = true;
+  String? _pendingRoom;
 
   int _currentFloor = 1;
   MapNode? _fromNode;
@@ -49,7 +54,46 @@ class _MapScreenState extends State<MapScreen> {
   @override
   void initState() {
     super.initState();
+    _pendingRoom = widget.requestedRoom?.value?.trim();
+    widget.requestedRoom?.addListener(_onRoomRequested);
     _load();
+  }
+
+  @override
+  void dispose() {
+    widget.requestedRoom?.removeListener(_onRoomRequested);
+    super.dispose();
+  }
+
+  void _onRoomRequested() {
+    final room = widget.requestedRoom?.value?.trim();
+    if (room == null || room.isEmpty) return;
+    _pendingRoom = room;
+    _applyPendingRoom();
+  }
+
+  void _applyPendingRoom() {
+    final room = _pendingRoom;
+    final data = _data;
+    if (room == null || data == null || !mounted) return;
+    MapNode? node;
+    int? floor;
+    for (final point in data.visiblePoints) {
+      if (point.node.displayLabel.trim().toLowerCase() == room.toLowerCase()) {
+        node = point.node;
+        floor = point.floor;
+        break;
+      }
+    }
+    _pendingRoom = null;
+    if (node == null || floor == null) return;
+    setState(() {
+      _toNode = node;
+      _toFloor = floor;
+      _panelOpen = true;
+      _recalculateRoute();
+      _currentFloor = floor!;
+    });
   }
 
   Future<void> _load() async {
@@ -72,6 +116,11 @@ class _MapScreenState extends State<MapScreen> {
           _fromFloor = entrance.floor;
         }
       });
+      if (_pendingRoom != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _applyPendingRoom();
+        });
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -137,6 +186,9 @@ class _MapScreenState extends State<MapScreen> {
       title: 'Откуда идём',
       items: data.visiblePoints,
       hint: 'Поиск аудитории',
+      selected: _fromNode != null && _fromFloor != null
+          ? (floor: _fromFloor!, node: _fromNode!)
+          : null,
       labelBuilder: (item) =>
           '${item.node.displayLabel}  (${MapData.floorLabel(item.floor)})',
     );
@@ -156,6 +208,9 @@ class _MapScreenState extends State<MapScreen> {
       title: 'Куда идём',
       items: data.visiblePoints,
       hint: 'Поиск аудитории',
+      selected: _toNode != null && _toFloor != null
+          ? (floor: _toFloor!, node: _toNode!)
+          : null,
       labelBuilder: (item) =>
           '${item.node.displayLabel}  (${MapData.floorLabel(item.floor)})',
     );
@@ -674,7 +729,7 @@ class _MapScreenState extends State<MapScreen> {
     return Positioned(
       left: 0,
       right: 0,
-      bottom: 0,
+      bottom: widget.bottomInset,
       child: Container(
         decoration: BoxDecoration(
           color: scheme.surface,
